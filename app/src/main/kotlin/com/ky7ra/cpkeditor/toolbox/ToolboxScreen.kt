@@ -133,12 +133,17 @@ fun ToolboxHost(cpk: CpkViewModel, cpkState: UiState, vm: ToolboxViewModel, onEx
         if (session == null) {
             Column(Modifier.fillMaxSize()) {
                 ToolboxHeader(onExit)
-                SectionList(
-                    section = section,
-                    cpkState = cpkState,
-                    onOpenCpk = { path -> cpk.previewSource()?.let { vm.openFromCpk(path, it) } },
-                    onOpenFile = { openFile.launch(arrayOf("*/*")) },
-                )
+                if (section == SectionUi.Moveset) {
+                    // Sisakan ruang untuk navbar di bawah
+                    Box(Modifier.weight(1f).padding(bottom = 80.dp)) { MovesetEditor() }
+                } else {
+                    SectionList(
+                        section = section,
+                        cpkState = cpkState,
+                        onOpenCpk = { path -> cpk.previewSource()?.let { vm.openFromCpk(path, it) } },
+                        onOpenFile = { openFile.launch(arrayOf("*/*")) },
+                    )
+                }
             }
             ToolboxNavBar(section, { section = it }, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp))
         } else {
