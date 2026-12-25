@@ -25,6 +25,9 @@ import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.util.concurrent.CancellationException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -81,6 +84,9 @@ class CpkViewModel(application: Application) : AndroidViewModel(application) {
     private var sourceUri: Uri? = null
     private var cacheFile: File? = null
     private var job: Job? = null
+    /** Terisi saat proyek berasal dari .nsc/.zip: folder cache isi arsip dan daftar folder kosongnya. */
+    private var zipDir: File? = null
+    private var zipFolders: List<String> = emptyList()
     private var noticeCounter = 0L
     private var lastProgressAt = 0L
     private var taskStartNanos = 0L
@@ -153,6 +159,10 @@ class CpkViewModel(application: Application) : AndroidViewModel(application) {
         launchTask(R.string.progress_opening) {
             storage.keepReadAccess(uri)
             val name = storage.info(uri).name
+            if (isZip(uri)) {
+                openZip(uri, name)
+                return@launchTask
+            }
             val (opened, cache) = openArchive(uri)
             val oldArchive = archive
             val oldCache = cacheFile
@@ -161,9 +171,68 @@ class CpkViewModel(application: Application) : AndroidViewModel(application) {
             sourceUri = uri
             oldArchive?.close()
             oldCache?.delete()
+            zipDir?.deleteRecursively()
+            zipDir = null
             val entries = CpkEditing.fromArchive(opened)
             _state.update { UiState(hasProject = true, title = name, entries = entries, cpkInfo = opened.info, progress = it.progress) }
             notify(str(R.string.msg_opened, name, entries.size))
+        }
+    }
+
+    private fun resolver() = getApplication<Application>().contentResolver
+
+    private fun isZip(uri: Uri): Boolean = resolver().openInputStream(uri)?.use {
+        it.read() == 'P'.code && it.read() == 'K'.code
+    } == true
+
+    /** Isi arsip diekstrak ke cache supaya mod besar tidak memenuhi memori. */
+    private fun openZip(uri: Uri, name: String) {
+        val dir = File(getApplication<Application>().cacheDir, "zip-${System.nanoTime()}")
+        dir.mkdirs()
+        val entries = ArrayList<WorkingEntry>()
+        val folders = ArrayList<String>()
+        try {
+            ZipInputStream(resolver().openInputStream(uri)!!.buffered()).use { zip ->
+                while (true) {
+                    val e = zip.nextEntry ?: break
+                    if (e.isDirectory) {
+                        folders.add(e.name)
+                        continue
+                    }
+                    val file = File(dir, entries.size.toString())
+                    file.outputStream().use { zip.copyTo(it) }
+                    val size = file.length()
+                    entries.add(WorkingEntry(CpkPaths.normalize(e.name), size, size, EntryState.ORIGINAL, { file.inputStream() }))
+                }
+            }
+        } catch (t: Throwable) {
+            dir.deleteRecursively()
+            throw t
+        }
+        releaseProject()
+        zipDir = dir
+        zipFolders = folders
+        sourceUri = uri
+        _state.update { UiState(hasProject = true, title = name, entries = entries, progress = it.progress) }
+        notify(str(R.string.msg_opened, name, entries.size))
+    }
+
+    private fun writeZip(entries: List<WorkingEntry>, out: OutputStream) {
+        ZipOutputStream(out).use { zip ->
+            for (folder in zipFolders) {
+                zip.putNextEntry(ZipEntry(folder))
+                zip.closeEntry()
+            }
+            val total = entries.sumOf { it.extractSize }
+            var done = 0L
+            for (e in entries) {
+                reportEntry(e.path)
+                zip.putNextEntry(ZipEntry(e.path))
+                e.opener().use { it.copyTo(zip, 256 * 1024) }
+                zip.closeEntry()
+                done += e.extractSize
+                reportProgress(done, total)
+            }
         }
     }
 
@@ -202,6 +271,9 @@ class CpkViewModel(application: Application) : AndroidViewModel(application) {
         archive = null
         cacheFile?.delete()
         cacheFile = null
+        zipDir?.deleteRecursively()
+        zipDir = null
+        zipFolders = emptyList()
         sourceUri = null
     }
 
@@ -214,6 +286,10 @@ class CpkViewModel(application: Application) : AndroidViewModel(application) {
     fun suggestedSaveName(): String {
         if (sourceUri == null) return str(R.string.default_cpk_name)
         val title = _state.value.title
+        if (zipDir != null) {
+            val ext = title.substringAfterLast('.', "zip")
+            return "${title.substringBeforeLast('.')}_mod.$ext"
+        }
         val base = if (title.endsWith(".cpk", ignoreCase = true)) title.dropLast(4) else title
         return "${base}_mod.cpk"
     }
@@ -477,7 +553,9 @@ class CpkViewModel(application: Application) : AndroidViewModel(application) {
         launchTask(R.string.progress_saving) {
             try {
                 storage.openOutput(uri).buffered(1 shl 20).use { out ->
-                    if (plan != null) {
+                    if (zipDir != null) {
+                        writeZip(entries, out)
+                    } else if (plan != null) {
                         CpkPatcher.write(
                             plan,
                             out,
