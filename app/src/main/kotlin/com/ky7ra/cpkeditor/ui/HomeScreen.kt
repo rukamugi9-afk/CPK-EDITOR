@@ -122,6 +122,7 @@ fun HomeLanding(name: String, onOpen: () -> Unit, onNew: () -> Unit, bottomInset
             )
         }
 
+        ZipButton()
         WorkflowCard()
 
         Surface(
