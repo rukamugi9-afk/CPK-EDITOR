@@ -136,6 +136,8 @@ fun ToolboxHost(cpk: CpkViewModel, cpkState: UiState, vm: ToolboxViewModel, onEx
                 if (section == SectionUi.Moveset) {
                     // Sisakan ruang untuk navbar di bawah
                     Box(Modifier.weight(1f).padding(bottom = 80.dp)) { MovesetEditor() }
+                } else if (section == SectionUi.Skill) {
+                    Box(Modifier.weight(1f).padding(bottom = 80.dp)) { SkillEditor() }
                 } else if (section == SectionUi.Teks) {
                     Box(Modifier.weight(1f).padding(bottom = 80.dp)) { TextEditor() }
                 } else {
