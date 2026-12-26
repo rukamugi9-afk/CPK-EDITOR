@@ -127,9 +127,10 @@ object XfbinLoader {
             MeshBuilder.zUpToYUp(joints)
 
             val animChunks = file.chunks.filter { it.type.contains("Anm", true) || it.type.contains("Anim", true) }
-            if (animChunks.isNotEmpty()) report.note("${animChunks.size} animation chunk(s) present but no animation parser exists for them yet")
+            val animations = animChunks.mapNotNull { readAnimation(file, it) }
+            if (animations.size < animChunks.size) report.note("${animChunks.size - animations.size} animation chunk(s) could not be read")
 
-            val model = XfbinModel(displayName, meshes, materials, textures, skeleton, emptyList(), bounds, fit, joints, lines.toIntArray())
+            val model = XfbinModel(displayName, meshes, materials, textures, skeleton, animations, bounds, fit, joints, lines.toIntArray())
             facts.add("result: ${meshes.size} meshes, ${model.vertexCount} vertices, ${model.triangleCount} triangles, ${materials.size} materials, ${textures.size} textures, ${skeleton.bones.size} bones")
             step("Uploading GPU...", 0.95f)
             return XfbinLoadResult(displayName, bytes.size, model, file, report, null, facts)
@@ -325,4 +326,38 @@ object XfbinLoader {
         }
         return r
     }
+}
+
+/** Header animasi: panjang (x100), satuan frame, jumlah entry, loop, clump, entry lain, parent; lalu entry. */
+private fun readAnimation(file: XfbinFile, chunk: XfbinChunk): XfbinAnimation? = try {
+    val b = file.bin
+    var p = chunk.dataOffset
+    val frames = b.int(p) / 100
+    val step = b.int(p + 4)
+    val entries = b.u16(p + 8)
+    val clumps = b.u16(p + 12)
+    val others = b.u16(p + 14)
+    val parents = b.int(p + 16)
+    p += 20
+    repeat(clumps) { p += 8 + 4 * (b.u16(p + 4) + b.u16(p + 6)) }
+    p += 4 * others + 8 * parents
+    val sizes = mapOf(5 to 12, 6 to 16, 8 to 12, 10 to 20, 11 to 4, 12 to 8, 15 to 2, 16 to 6, 17 to 8, 20 to 3, 21 to 12, 22 to 4, 24 to 4)
+    var bones = 0
+    var ok = step == 100
+    var n = 0
+    while (ok && n++ < entries) {
+        if (b.u16(p + 4) == 1) bones++
+        val curves = b.u16(p + 6)
+        val head = p + 8
+        p = head + 8 * curves
+        for (i in 0 until curves) {
+            val size = sizes[b.u16(head + 8 * i + 2)]
+            if (size == null) { ok = false; break }
+            p += (size * b.u16(head + 8 * i + 4) + 3) and 3.inv()
+        }
+        if (p > chunk.dataEnd) ok = false
+    }
+    if (ok) XfbinAnimation(chunk.name, frames / 30f, frames, bones) else null
+} catch (e: RuntimeException) {
+    null
 }

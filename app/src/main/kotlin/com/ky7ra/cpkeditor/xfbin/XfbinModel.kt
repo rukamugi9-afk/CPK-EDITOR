@@ -64,7 +64,7 @@ class XfbinMesh(
 }
 
 /** Placeholder for the animation interface; the sample files contain no animation data. */
-class XfbinAnimation(val name: String, val durationSeconds: Float)
+class XfbinAnimation(val name: String, val durationSeconds: Float, val frames: Int = 0, val boneTracks: Int = 0)
 
 class XfbinModel(
     val name: String,

@@ -149,6 +149,9 @@ object XfbinParser {
             throw XfbinException(XfbinErrorKind.UNSUPPORTED_STRUCTURE, "chunk table ends at 0x${o.toString(16)} but the header says 0x${tableEnd.toString(16)}")
         }
 
+        // file berisi animasi punya tabel tambahan: unknown40 x 8 byte sebelum chunk pertama
+        if (unknown40 > 0 && o + unknown40 * 8 <= bytes.size) o += (unknown40 * 8).toInt()
+
         val chunks = ArrayList<XfbinChunk>()
         val pages = ArrayList<XfbinPage>()
         var cursor = 0
