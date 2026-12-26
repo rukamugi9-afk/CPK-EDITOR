@@ -51,6 +51,11 @@ object XfbinLoader {
             val skeleton = buildSkeleton(file, report, facts)
             val modelChunks = selectModels(file, report, facts)
             if (modelChunks.isEmpty()) {
+                val anims = file.chunks.filter { it.type == "nuccChunkAnm" }.mapNotNull { readAnimation(file, it) }
+                if (anims.isNotEmpty()) {
+                    val list = anims.take(12).joinToString("\n") { "${it.name}: ${it.frames} frame, ${it.boneTracks} tulang" }
+                    throw XfbinException(XfbinErrorKind.UNSUPPORTED_STRUCTURE, "File animasi (tanpa model). ${anims.size} animasi terbaca:\n$list")
+                }
                 throw XfbinException(XfbinErrorKind.UNSUPPORTED_STRUCTURE, "no nuccChunkModel found in this file, nothing to preview")
             }
 

@@ -138,6 +138,10 @@ object XfbinParser {
             maps.add(m)
         }
         o += mapCount * 12
+        // tabel referensi (unknown40 x 8 byte) ada di antara maps dan extra indices
+        val refBytes = unknown40 * 8
+        if (refBytes < 0 || o + refBytes > bytes.size) throw XfbinException(XfbinErrorKind.UNSUPPORTED_STRUCTURE, "reference table runs past the end of the file")
+        o += refBytes.toInt()
         val extra = IntArray(indexCount)
         for (i in 0 until indexCount) {
             val v = b.int(o + i * 4)
@@ -145,12 +149,9 @@ object XfbinParser {
             extra[i] = v
         }
         o += indexCount * 4
-        if (o != tableEnd) {
+        if (o - refBytes.toInt() != tableEnd) {
             throw XfbinException(XfbinErrorKind.UNSUPPORTED_STRUCTURE, "chunk table ends at 0x${o.toString(16)} but the header says 0x${tableEnd.toString(16)}")
         }
-
-        // file berisi animasi punya tabel tambahan: unknown40 x 8 byte sebelum chunk pertama
-        if (unknown40 > 0 && o + unknown40 * 8 <= bytes.size) o += (unknown40 * 8).toInt()
 
         val chunks = ArrayList<XfbinChunk>()
         val pages = ArrayList<XfbinPage>()
