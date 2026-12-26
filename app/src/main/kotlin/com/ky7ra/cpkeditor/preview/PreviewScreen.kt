@@ -414,7 +414,13 @@ private fun SkeletonTab(state: PreviewState, model: XfbinModel, vm: PreviewViewM
         Slider(value = 1f, onValueChange = {}, enabled = false, valueRange = 0.25f..2f, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
         Text("2x", color = TextLow, fontSize = 12.sp)
     }
-    Text("Animation parser belum tersedia untuk format ini.", color = Color(0xFFFFC857), fontSize = 13.sp)
+    if (model.animations.isEmpty()) {
+        Text("File ini tidak berisi animasi.", color = Color(0xFFFFC857), fontSize = 13.sp)
+    } else {
+        Text("Tahap 1: daftar saja, belum bisa diputar.", color = Color(0xFFFFC857), fontSize = 13.sp)
+        SectionTitle("DAFTAR ANIMASI (${model.animations.size})")
+        for (a in model.animations) InfoRow(a.name, "${a.frames} frame · ${a.boneTracks} tulang")
+    }
 
     val bones = model.skeleton.bones
     SectionTitle("BONE (${bones.size})")
