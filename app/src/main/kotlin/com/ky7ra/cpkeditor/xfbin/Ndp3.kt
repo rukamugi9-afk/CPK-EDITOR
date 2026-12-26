@@ -92,8 +92,8 @@ object Ndp3Parser {
         val normalType = vsz and 0xF
         val uvCount = uvsz shr 4
         val colorType = uvsz and 0xF
-        if (colorType != 2 || uvCount !in 1..2) {
-            throw XfbinException(XfbinErrorKind.INVALID_VERTEX_BUFFER, "$label: uv/colour type 0x${uvsz.toString(16)} is not understood (only 0x12 and 0x22 were seen)")
+        if (colorType != 2 || uvCount !in 1..4) {
+            throw XfbinException(XfbinErrorKind.INVALID_VERTEX_BUFFER, "$label: uv/colour type 0x${uvsz.toString(16)} is not understood (colour type 2 with 1..4 uv sets is supported)")
         }
         val skinned = boneType == 1 && normalType == 1
         val rigid = boneType == 0 && normalType == 6
