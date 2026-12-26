@@ -101,34 +101,34 @@ private fun save(entries: List<Entry>, zip: Boolean, k: Float): ByteArray {
     return bytes.toByteArray()
 }
 
-private class Field(val at: Int, val kind: Int, val label: String, val value: String)
+private class MvField(val at: Int, val kind: Int, val label: String, val value: String)
 
-private fun str(d: ByteArray, o: Int, max: Int): String {
+private fun mvStr(d: ByteArray, o: Int, max: Int): String {
     var i = o
     while (i < d.size && i < o + max && d[i] in 32..126) i++
     return String(d, o, i - o)
 }
 
 // kind: 0 = nama (32), 1 = nama collision (64), 2 = frame, 3 = nomor fungsi, 4 = damage
-private fun fields(d: ByteArray, start: Int, end: Int): List<Field> {
+private fun mvFields(d: ByteArray, start: Int, end: Int): List<MvField> {
     val le = ByteBuffer.wrap(d).order(ByteOrder.LITTLE_ENDIAN)
-    val out = mutableListOf<Field>()
+    val out = mutableListOf<MvField>()
     var i = start + 116
     while (i + 80 < end) {
-        val s = if (d[i - 1] == 0.toByte()) str(d, i, 64) else ""
+        val s = if (d[i - 1] == 0.toByte()) mvStr(d, i, 64) else ""
         if (s.length < 3 || s.startsWith("PL_ANM")) { i++; continue }
         if (s.contains("DAMAGE_ID")) {
-            out.add(Field(i, 1, "Collision", s))
+            out.add(MvField(i, 1, "Collision", s))
             if (le.getShort(i + 68).toInt() == -1 && le.getFloat(i + 76) == -1f)
-                out.add(Field(i + 72, 4, "  Damage", le.getFloat(i + 72).toString()))
+                out.add(MvField(i + 72, 4, "  Damage", le.getFloat(i + 72).toString()))
             i += 64
         } else {
-            out.add(Field(i, 0, "Tulang / efek", s))
+            out.add(MvField(i, 0, "Tulang / efek", s))
             val frame = le.getShort(i + 32).toInt()
             val func = le.getShort(i + 34).toInt()
             if (s.length < 32 && frame in 0..9999 && func in 1..511) {
-                out.add(Field(i + 32, 2, "  Frame", frame.toString()))
-                out.add(Field(i + 34, 3, "  Fungsi no.", func.toString()))
+                out.add(MvField(i + 32, 2, "  Frame", frame.toString()))
+                out.add(MvField(i + 34, 3, "  Fungsi no.", func.toString()))
             }
             i += 32
         }
@@ -136,7 +136,7 @@ private fun fields(d: ByteArray, start: Int, end: Int): List<Field> {
     return out
 }
 
-private fun setField(d: ByteArray, f: Field, v: String): Boolean {
+private fun mvSetField(d: ByteArray, f: MvField, v: String): Boolean {
     val le = ByteBuffer.wrap(d).order(ByteOrder.LITTLE_ENDIAN)
     when (f.kind) {
         0, 1 -> {
@@ -163,7 +163,7 @@ fun MovesetEditor() {
     var status by remember { mutableStateOf("Buka file .nsc atau .xfbin") }
     var version by remember { mutableStateOf(0) }
     var detail by remember { mutableStateOf<Move?>(null) }
-    var editing by remember { mutableStateOf<Field?>(null) }
+    var editing by remember { mutableStateOf<MvField?>(null) }
     var input by remember { mutableStateOf("") }
 
     val open = rememberLauncherForActivityResult(OpenDocument()) { uri ->
@@ -227,7 +227,7 @@ fun MovesetEditor() {
         val d = entries[m.file].data
         val end = moves.filter { it.file == m.file && it.pos > m.pos }.minOfOrNull { it.pos }
             ?: minOf(d.size, m.pos + 30000)
-        val list = remember(m, version) { fields(d, m.pos, end) }
+        val list = remember(m, version) { mvFields(d, m.pos, end) }
         AlertDialog(
             onDismissRequest = { detail = null },
             title = { Text(m.action) },
@@ -252,7 +252,7 @@ fun MovesetEditor() {
             confirmButton = {
                 TextButton({
                     val m = detail
-                    if (m != null && setField(entries[m.file].data, f, input.trim())) {
+                    if (m != null && mvSetField(entries[m.file].data, f, input.trim())) {
                         version++; editing = null
                     } else status = "Nilai tidak valid"
                 }) { Text("Ubah") }
