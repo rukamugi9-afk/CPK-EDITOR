@@ -108,6 +108,19 @@ object NucCChunkParser {
             }
             return MaterialData(c.name, refs)
         }
+        // Format satu blok (mis. Kurama): u16 n, u16 0, u32 flag, lalu n referensi texture di akhir chunk
+        for (n in 1..8) {
+            val at = c.dataEnd - (8 + 4 * n)
+            if (at < c.dataOffset) break
+            if (b.u16(at) != n || b.u16(at + 2) != 0) continue
+            val refs = ArrayList<TextureRef>()
+            for (i in 0 until n) {
+                val g = file.resolveMap(c, b.u32(at + 8 + 4 * i))
+                if (g == null || file.mapType(g) != XfbinFile.TYPE_TEXTURE) break
+                refs.add(TextureRef(file.mapName(g), file.mapPath(g), file.chunkForMap(g)))
+            }
+            if (refs.size == n) return MaterialData(c.name, refs)
+        }
         throw XfbinException(XfbinErrorKind.UNSUPPORTED_STRUCTURE, "material '${c.name}': texture reference block not recognised (${c.size} bytes)")
     }
 

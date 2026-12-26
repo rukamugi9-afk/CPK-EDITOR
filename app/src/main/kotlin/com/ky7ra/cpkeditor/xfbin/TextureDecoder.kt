@@ -61,6 +61,20 @@ object TextureDecoder {
                 val rgba = decodeDxt(b.data, off, w, h, img.formatCode)
                 shrink(rgba, w, h, maxDimension, img.width, img.height, name)
             }
+            6 -> {
+                // A1R5G5B5 big endian (dipakai body Kurama)
+                val need = img.width * img.height * 2
+                if (need > img.dataSize) throw XfbinException(XfbinErrorKind.UNSUPPORTED_STRUCTURE, "NUT texture ${img.index}: RGB5A1 data is too short")
+                val rgba = ByteArray(img.width * img.height * 4)
+                for (i in 0 until img.width * img.height) {
+                    val v = b.u16(img.dataOffset + 2 * i)
+                    rgba[i * 4] = expand(v shr 10 and 31, 31).toByte()
+                    rgba[i * 4 + 1] = expand(v shr 5 and 31, 31).toByte()
+                    rgba[i * 4 + 2] = expand(v and 31, 31).toByte()
+                    rgba[i * 4 + 3] = 255.toByte()
+                }
+                shrink(rgba, img.width, img.height, maxDimension, img.width, img.height, name)
+            }
             8 -> {
                 val need = img.width * img.height * 2
                 if (need > img.dataSize) throw XfbinException(XfbinErrorKind.UNSUPPORTED_STRUCTURE, "NUT texture ${img.index}: RGB565 data is too short")
@@ -100,7 +114,7 @@ object TextureDecoder {
         return shrink(decodeDxt(data, off, cw, ch, code), cw, ch, maxDimension, w, h, formatName(code))
     }
 
-    fun formatName(code: Int) = when (code) { 0 -> "DXT1"; 1 -> "DXT3"; 2 -> "DXT5"; 8 -> "RGB565"; else -> "0x${code.toString(16)}" }
+    fun formatName(code: Int) = when (code) { 0 -> "DXT1"; 1 -> "DXT3"; 2 -> "DXT5"; 6 -> "RGB5A1"; 8 -> "RGB565"; else -> "0x${code.toString(16)}" }
 
     private fun expand(v: Int, max: Int) = (v * 255 + max / 2) / max
 
