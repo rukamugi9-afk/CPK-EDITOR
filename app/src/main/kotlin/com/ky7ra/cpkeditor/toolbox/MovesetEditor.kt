@@ -101,6 +101,56 @@ private fun save(entries: List<Entry>, zip: Boolean, k: Float): ByteArray {
     return bytes.toByteArray()
 }
 
+private class Field(val at: Int, val kind: Int, val label: String, val value: String)
+
+private fun str(d: ByteArray, o: Int, max: Int): String {
+    var i = o
+    while (i < d.size && i < o + max && d[i] in 32..126) i++
+    return String(d, o, i - o)
+}
+
+// kind: 0 = nama (32), 1 = nama collision (64), 2 = frame, 3 = nomor fungsi, 4 = damage
+private fun fields(d: ByteArray, start: Int, end: Int): List<Field> {
+    val le = ByteBuffer.wrap(d).order(ByteOrder.LITTLE_ENDIAN)
+    val out = mutableListOf<Field>()
+    var i = start + 116
+    while (i + 80 < end) {
+        val s = if (d[i - 1] == 0.toByte()) str(d, i, 64) else ""
+        if (s.length < 3 || s.startsWith("PL_ANM")) { i++; continue }
+        if (s.contains("DAMAGE_ID")) {
+            out.add(Field(i, 1, "Collision", s))
+            if (le.getShort(i + 68).toInt() == -1 && le.getFloat(i + 76) == -1f)
+                out.add(Field(i + 72, 4, "  Damage", le.getFloat(i + 72).toString()))
+            i += 64
+        } else {
+            out.add(Field(i, 0, "Tulang / efek", s))
+            val frame = le.getShort(i + 32).toInt()
+            val func = le.getShort(i + 34).toInt()
+            if (s.length < 32 && frame in 0..9999 && func in 1..511) {
+                out.add(Field(i + 32, 2, "  Frame", frame.toString()))
+                out.add(Field(i + 34, 3, "  Fungsi no.", func.toString()))
+            }
+            i += 32
+        }
+    }
+    return out
+}
+
+private fun setField(d: ByteArray, f: Field, v: String): Boolean {
+    val le = ByteBuffer.wrap(d).order(ByteOrder.LITTLE_ENDIAN)
+    when (f.kind) {
+        0, 1 -> {
+            val size = if (f.kind == 0) 32 else 64
+            if (v.isEmpty() || v.length >= size || v.any { it.code !in 32..126 }) return false
+            d.fill(0, f.at, f.at + size)
+            v.toByteArray().copyInto(d, f.at)
+        }
+        2, 3 -> le.putShort(f.at, v.toShortOrNull()?.takeIf { it >= 0 } ?: return false)
+        else -> le.putFloat(f.at, v.toFloatOrNull()?.takeIf { it >= 0f && it < 1000f } ?: return false)
+    }
+    return true
+}
+
 @Composable
 fun MovesetEditor() {
     val ctx = LocalContext.current
@@ -112,6 +162,9 @@ fun MovesetEditor() {
     var picked by remember { mutableStateOf<Move?>(null) }
     var status by remember { mutableStateOf("Buka file .nsc atau .xfbin") }
     var version by remember { mutableStateOf(0) }
+    var detail by remember { mutableStateOf<Move?>(null) }
+    var editing by remember { mutableStateOf<Field?>(null) }
+    var input by remember { mutableStateOf("") }
 
     val open = rememberLauncherForActivityResult(OpenDocument()) { uri ->
         if (uri != null) try {
@@ -166,6 +219,44 @@ fun MovesetEditor() {
                     }
                 }
             },
-            confirmButton = { TextButton({ picked = null }) { Text("Batal") } })
+            confirmButton = { TextButton({ picked = null }) { Text("Batal") } },
+            dismissButton = { TextButton({ detail = m; picked = null }) { Text("Fungsi & collision") } })
+    }
+
+    detail?.let { m ->
+        val d = entries[m.file].data
+        val end = moves.filter { it.file == m.file && it.pos > m.pos }.minOfOrNull { it.pos }
+            ?: minOf(d.size, m.pos + 30000)
+        val list = remember(m, version) { fields(d, m.pos, end) }
+        AlertDialog(
+            onDismissRequest = { detail = null },
+            title = { Text(m.action) },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 450.dp)) {
+                    if (list.isEmpty()) item { Text("Tidak ada data yang terbaca") }
+                    items(list) { f ->
+                        Text("${f.label}: ${f.value}", Modifier.fillMaxWidth().clickable {
+                            input = f.value; editing = f
+                        }.padding(8.dp))
+                    }
+                }
+            },
+            confirmButton = { TextButton({ detail = null }) { Text("Tutup") } })
+    }
+
+    editing?.let { f ->
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text(f.label.trim()) },
+            text = { OutlinedTextField(input, { input = it }, singleLine = true) },
+            confirmButton = {
+                TextButton({
+                    val m = detail
+                    if (m != null && setField(entries[m.file].data, f, input.trim())) {
+                        version++; editing = null
+                    } else status = "Nilai tidak valid"
+                }) { Text("Ubah") }
+            },
+            dismissButton = { TextButton({ editing = null }) { Text("Batal") } })
     }
 }
