@@ -12,6 +12,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -163,6 +169,7 @@ fun MovesetEditor() {
     var status by remember { mutableStateOf("Buka file .nsc atau .xfbin") }
     var version by remember { mutableStateOf(0) }
     var detail by remember { mutableStateOf<Move?>(null) }
+    var tag by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<MvField?>(null) }
     var input by remember { mutableStateOf("") }
 
@@ -184,24 +191,55 @@ fun MovesetEditor() {
         } catch (e: Exception) { status = "Gagal: ${e.message}" }
     }
 
-    Column(Modifier.fillMaxSize().padding(12.dp)) {
-        Button({ open.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) { Text("Buka file") }
-        Text(status)
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Cari, mis. ATK") })
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val soft = RoundedCornerShape(20.dp)
+    val colors = MaterialTheme.colorScheme
+    val shown = moves.filter {
+        (tag.isEmpty() || it.action.contains(tag)) &&
+            (it.action.contains(query, true) || text(entries[it.file].data, it.pos + 32).contains(query, true))
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(Modifier.fillMaxWidth(), shape = soft, color = colors.surfaceVariant) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Moveset", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(status, fontSize = 13.sp, color = colors.onSurfaceVariant)
+                }
+                FilledTonalButton({ open.launch(arrayOf("*/*")) }) { Text("Buka") }
+                Spacer(Modifier.width(8.dp))
+                Button({ create.launch(if (zip) "mod_edit.nsc" else "moveset_edit.xfbin") },
+                    enabled = entries.isNotEmpty()) { Text("Simpan") }
+            }
+        }
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+            shape = RoundedCornerShape(50), placeholder = { Text("Cari gerakan atau animasi") })
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((label, key) in listOf("Semua" to "", "Serangan" to "ATK", "Damage" to "DMG", "Dash" to "DSH", "Guard" to "GUARD", "Proyektil" to "PRJ"))
+                FilterChip(tag == key, { tag = key }, { Text(label) }, shape = RoundedCornerShape(50))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Damage", fontSize = 13.sp, color = colors.onSurfaceVariant)
             for (k in listOf(1f, 1.5f, 2f, 3f)) FilterChip(mult == k, { mult = k }, { Text("${k}x") })
         }
-        LazyColumn(Modifier.weight(1f)) {
-            items(moves.filter { it.action.contains(query, true) }) { m ->
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(shown) { m ->
                 val anim = if (version >= 0) text(entries[m.file].data, m.pos + 32) else ""
-                Column(Modifier.fillMaxWidth().clickable { picked = m }.padding(vertical = 8.dp)) {
-                    Text("[${m.group + 1}] ${m.action}")
-                    Text(anim, color = MaterialTheme.colorScheme.primary)
+                Surface(Modifier.fillMaxWidth().clickable { picked = m }, shape = soft, color = colors.surfaceVariant) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(shape = RoundedCornerShape(12.dp), color = colors.primary) {
+                            Text("${m.group + 1}", Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                color = colors.onPrimary, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(m.action.removePrefix("PL_ANM_").replace('_', ' '), fontWeight = FontWeight.SemiBold)
+                            Text(anim, fontSize = 13.sp, color = colors.primary)
+                        }
+                        Text("›", fontSize = 22.sp, color = colors.onSurfaceVariant)
+                    }
                 }
             }
         }
-        Button({ create.launch(if (zip) "mod_edit.nsc" else "moveset_edit.xfbin") },
-            Modifier.fillMaxWidth(), enabled = entries.isNotEmpty()) { Text("Simpan sebagai file baru") }
     }
 
     picked?.let { m ->
@@ -235,9 +273,14 @@ fun MovesetEditor() {
                 LazyColumn(Modifier.heightIn(max = 450.dp)) {
                     if (list.isEmpty()) item { Text("Tidak ada data yang terbaca") }
                     items(list) { f ->
-                        Text("${f.label}: ${f.value}", Modifier.fillMaxWidth().clickable {
+                        Surface(Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable {
                             input = f.value; editing = f
-                        }.padding(8.dp))
+                        }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                            Row(Modifier.padding(12.dp)) {
+                                Text(f.label.trim(), Modifier.weight(1f), fontSize = 13.sp)
+                                Text(f.value, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
             },
