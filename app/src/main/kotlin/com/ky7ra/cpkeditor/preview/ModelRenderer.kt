@@ -85,6 +85,17 @@ class ModelRenderer(val camera: OrbitCamera) : GLSurfaceView.Renderer {
 
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         val g = gpu ?: return
+        val player = com.ky7ra.cpkeditor.xfbin.AnimPlayer
+        player.update()
+        val playing = player.clip != null
+        for (m in g.meshes) {
+            if (!playing && !m.posed) continue
+            player.skin(m.source, m.vertices, STRIDE)
+            m.vertices.position(0)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, m.vbo)
+            GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, m.vertices.capacity(), m.vertices)
+            m.posed = playing
+        }
         applyFiltering(g, s.smoothTextures)
 
         camera.eye(eye)
@@ -152,7 +163,7 @@ class ModelRenderer(val camera: OrbitCamera) : GLSurfaceView.Renderer {
         GLES30.glDisable(GLES30.GL_DEPTH_TEST) // bones are inside the body: draw them on top
         GLES30.glUseProgram(lineProgram)
         setLineUniforms(1f, 0.42f, 0.2f, 1f)
-        com.ky7ra.cpkeditor.xfbin.AnimPlayer.joints()?.let { j ->
+        com.ky7ra.cpkeditor.xfbin.AnimPlayer.current?.let { j ->
             if (j.size == g.boneJointCount * 3) {
                 val buf = ByteBuffer.allocateDirect(j.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
                 buf.put(j).position(0)
@@ -202,7 +213,10 @@ class ModelRenderer(val camera: OrbitCamera) : GLSurfaceView.Renderer {
     private class GpuMesh(
         val vao: Int, val vbo: Int, val ibo: Int, val indexCount: Int,
         val wireVao: Int, val wireIbo: Int, val wireCount: Int, val texture: Int,
-    )
+        val source: com.ky7ra.cpkeditor.xfbin.XfbinMesh, val vertices: ByteBuffer,
+    ) {
+        var posed = false
+    }
 
     private class GpuModel(
         val meshes: List<GpuMesh>,
@@ -280,7 +294,7 @@ class ModelRenderer(val camera: OrbitCamera) : GLSurfaceView.Renderer {
 
                     val mat = model.materials.getOrNull(m.materialIndex)
                     val tex = mat?.diffuseTexture?.takeIf { it >= 0 && it < texIds.size }?.let { texIds[it] } ?: 0
-                    meshes.add(GpuMesh(vaos[0], ids[0], ids[1], m.indices.size, vaos[1], ids[2], wire.size, tex))
+                    meshes.add(GpuMesh(vaos[0], ids[0], ids[1], m.indices.size, vaos[1], ids[2], wire.size, tex, m, vb))
 
                     // a normal line for at most ~1500 vertices per mesh
                     val step = maxOf(1, n / 1500)
