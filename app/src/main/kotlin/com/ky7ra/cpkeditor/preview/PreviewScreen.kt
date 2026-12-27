@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ky7ra.cpkeditor.xfbin.AnimPlayer
 import com.ky7ra.cpkeditor.ui.Brand
 import com.ky7ra.cpkeditor.xfbin.XfbinErrorKind
 import com.ky7ra.cpkeditor.xfbin.XfbinModel
@@ -401,56 +402,14 @@ private fun Thumb(t: XfbinTexture) {
 private fun SkeletonTab(state: PreviewState, model: XfbinModel, vm: PreviewViewModel) {
     ToggleRow("SHOW SKELETON", state.settings.skeleton) { v -> vm.update { it.copy(skeleton = v) } }
 
-    SectionTitle("ANIMATION")
-    OutlinedButton(onClick = {}, enabled = false) { Text("None  ▾") }
-    Spacer(Modifier.height(8.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = {}, enabled = false) { Text("▶ Play") }
-        OutlinedButton(onClick = {}, enabled = false) { Text("⏸ Pause") }
-        OutlinedButton(onClick = {}, enabled = false) { Text("⏮ Restart") }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("0.25x", color = TextLow, fontSize = 12.sp)
-        Slider(value = 1f, onValueChange = {}, enabled = false, valueRange = 0.25f..2f, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
-        Text("2x", color = TextLow, fontSize = 12.sp)
-    }
-    if (model.animations.isEmpty()) {
-        Text("File ini tidak berisi animasi.", color = Color(0xFFFFC857), fontSize = 13.sp)
-    } else {
-        Text("Tahap 1: daftar saja, belum bisa diputar.", color = Color(0xFFFFC857), fontSize = 13.sp)
-        SectionTitle("DAFTAR ANIMASI (${model.animations.size})")
-        for (a in model.animations) InfoRow(a.name, "${a.frames} frame · ${a.boneTracks} tulang")
-    }
-
-    val bones = model.skeleton.bones
-    SectionTitle("BONE (${bones.size})")
-    if (bones.isEmpty()) {
-        Text("File ini tidak berisi skeleton.", color = TextLow, fontSize = 13.sp)
-        return
-    }
-    val depth = IntArray(bones.size)
-    for (b in bones) {
-        var d = 0; var p = b.parent; var guard = 0
-        while (p >= 0 && guard++ < 256) { d++; p = bones[p].parent }
-        depth[b.index] = d
-    }
-    // children before siblings in file order is enough for a readable outline
-    val order = ArrayList<Int>()
-    val children = HashMap<Int, MutableList<Int>>()
-    for (b in bones) children.getOrPut(b.parent) { ArrayList() }.add(b.index)
-    fun walk(i: Int, guard: Int) {
-        if (guard > 256 || order.size > MAX_BONE_ROWS) return
-        order.add(i)
-        children[i]?.forEach { walk(it, guard + 1) }
-    }
-    children[-1]?.forEach { walk(it, 0) }
-    for (i in order) {
-        Text(
-            "${"  ".repeat(minOf(depth[i], 12))}${if (depth[i] > 0) "└ " else ""}${bones[i].name}",
-            fontSize = 12.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-    }
-    if (bones.size > order.size) Text("… dan ${bones.size - order.size} bone lainnya", color = TextLow, fontSize = 12.sp)
+    SectionTitle("DAFTAR ANIMASI (${model.animations.size})")
+    if (model.animations.isEmpty()) Text("Tidak ada animasi. Buka file model dari arsip yang juga berisi file aws.", color = Color(0xFFFFC857), fontSize = 13.sp)
+    OutlinedButton(onClick = { AnimPlayer.play(model.skeleton, null) }) { Text("■ Pose awal") }
+    for (a in model.animations) OutlinedButton(onClick = {
+        AnimPlayer.play(model.skeleton, a)
+        vm.update { it.copy(skeleton = true) }
+    }) { Text("▶ ${a.name} (${a.frames})") }
+    if (AnimPlayer.skeleton !== model.skeleton) AnimPlayer.play(model.skeleton, null)
 }
 
 private const val MAX_BONE_ROWS = 400

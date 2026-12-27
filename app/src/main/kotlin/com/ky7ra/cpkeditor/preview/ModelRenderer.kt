@@ -66,6 +66,8 @@ class ModelRenderer(val camera: OrbitCamera) : GLSurfaceView.Renderer {
     override fun onDrawFrame(unused: GL10?) {
         if (modelChanged) {
             modelChanged = false
+            com.ky7ra.cpkeditor.xfbin.AnimPlayer.skeleton = null
+            com.ky7ra.cpkeditor.xfbin.AnimPlayer.clip = null
             gpu?.release()
             gpu = null
             val m = pendingModel
@@ -150,6 +152,14 @@ class ModelRenderer(val camera: OrbitCamera) : GLSurfaceView.Renderer {
         GLES30.glDisable(GLES30.GL_DEPTH_TEST) // bones are inside the body: draw them on top
         GLES30.glUseProgram(lineProgram)
         setLineUniforms(1f, 0.42f, 0.2f, 1f)
+        com.ky7ra.cpkeditor.xfbin.AnimPlayer.joints()?.let { j ->
+            if (j.size == g.boneJointCount * 3) {
+                val buf = ByteBuffer.allocateDirect(j.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+                buf.put(j).position(0)
+                GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, g.boneVbo)
+                GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, j.size * 4, buf)
+            }
+        }
         GLES30.glBindVertexArray(g.boneVao)
         if (g.boneLineCount > 0) GLES30.glDrawElements(GLES30.GL_LINES, g.boneLineCount, GLES30.GL_UNSIGNED_INT, 0)
         setLineUniforms(1f, 0.85f, 0.3f, 1f)
@@ -182,6 +192,8 @@ class ModelRenderer(val camera: OrbitCamera) : GLSurfaceView.Renderer {
         gpu?.release()
         gpu = null
         modelChanged = false
+        com.ky7ra.cpkeditor.xfbin.AnimPlayer.skeleton = null
+        com.ky7ra.cpkeditor.xfbin.AnimPlayer.clip = null
         pendingModel = null
     }
 
