@@ -110,7 +110,7 @@ object XfbinLoader {
                         val m = slot.mesh ?: continue
                         if (m.droppedTriangles > 0) report.issue(XfbinErrorKind.INVALID_INDEX_BUFFER, "${mc.name} g${m.groupIndex}/m${m.meshIndex}", "${m.droppedTriangles} triangles reference vertices outside the buffer and were dropped")
                         val mat = materialFor(matRefs.getOrNull(k))
-                        meshes.add(toDrawable(mc, m, if (slots.size > 1) "${mc.name} #${k + 1}" else mc.name, mat, boneWorld, skeleton.bones.size, report))
+                        meshes.add(toDrawable(mc, m, if (slots.size > 1) "${mc.name} #${k + 1}" else mc.name, mat, boneWorld, skeleton.bones.size, report, header.boneIndex))
                     }
                 } catch (e: XfbinException) {
                     report.issue(e.kind, "model ${mc.name}", e.message ?: "")
@@ -267,7 +267,7 @@ object XfbinLoader {
 
     private fun toDrawable(
         chunk: XfbinChunk, m: Ndp3Mesh, name: String, materialIndex: Int,
-        boneWorld: FloatArray?, boneCount: Int, report: XfbinReport,
+        boneWorld: FloatArray?, boneCount: Int, report: XfbinReport, rigidBone: Int,
     ): XfbinMesh {
         val pos = m.positions.copyOf()
         val nrm = m.normals.copyOf()
@@ -285,7 +285,14 @@ object XfbinLoader {
             for (i in bi.indices) if (w[i] > 0f && bi[i] >= boneCount) bad++
             if (bad > 0) report.issue(XfbinErrorKind.INVALID_VERTEX_BUFFER, name, "$bad weighted bone indices are outside the skeleton ($boneCount bones)")
         }
-        return XfbinMesh(name, chunk.name, pos, nrm, m.uvs, m.colors, m.indices, materialIndex, m.skinned, m.description, bi, m.boneWeights)
+        var boneIds = bi
+        var weights = m.boneWeights
+        if (boneIds == null && !m.skinned && rigidBone in 0 until boneCount) {
+            val n = pos.size / 3
+            boneIds = IntArray(n * 4) { rigidBone }
+            weights = FloatArray(n * 4) { if (it % 4 == 0) 1f else 0f }
+        }
+        return XfbinMesh(name, chunk.name, pos, nrm, m.uvs, m.colors, m.indices, materialIndex, m.skinned, m.description, boneIds, weights)
     }
 
     /** Embedded NUT first, then a file of the same name in the CPK. Missing diffuse textures are reported, others only noted. */
