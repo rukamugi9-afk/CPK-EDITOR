@@ -370,7 +370,10 @@ private fun readAnimation(file: XfbinFile, chunk: XfbinChunk): XfbinAnimation? =
         var track: Track? = null
         if (b.u16(p + 4) == 1) {
             bones++
-            val name = names.getOrNull(b.u16(p))?.getOrNull(b.u16(p + 2))
+            // nomor tulang dihitung mulai dari "trall", bukan dari awal daftar referensi
+            val list = names.getOrNull(b.u16(p))
+            val shift = list?.indexOfFirst { it?.endsWith("trall") == true }?.coerceAtLeast(0) ?: 0
+            val name = list?.getOrNull(b.u16(p + 2) + shift)
             if (name != null) track = tracks.getOrPut(name) { Track() }
         }
         val curves = b.u16(p + 6)
