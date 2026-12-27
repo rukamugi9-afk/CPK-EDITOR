@@ -132,7 +132,17 @@ object XfbinLoader {
             MeshBuilder.zUpToYUp(joints)
 
             val animChunks = file.chunks.filter { it.type.contains("Anm", true) || it.type.contains("Anim", true) }
-            val animations = animChunks.mapNotNull { readAnimation(file, it) }
+            var animations = animChunks.mapNotNull { readAnimation(file, it) }
+            // model tanpa animasi: ambil dari <kode>aws.xfbin di arsip yang sama
+            if (animChunks.isEmpty() && displayName.length >= 4) animations = try {
+                options.external?.find(displayName.take(4) + "aws.xfbin")?.let { bytes ->
+                    val other = XfbinParser.parse(bytes)
+                    other.chunks.filter { it.type == "nuccChunkAnm" }.mapNotNull { readAnimation(other, it) }
+                } ?: emptyList()
+            } catch (e: Exception) {
+                report.note("animation file could not be read: ${e.message}")
+                emptyList()
+            }
             if (animations.size < animChunks.size) report.note("${animChunks.size - animations.size} animation chunk(s) could not be read")
 
             val model = XfbinModel(displayName, meshes, materials, textures, skeleton, animations, bounds, fit, joints, lines.toIntArray())
@@ -344,25 +354,58 @@ private fun readAnimation(file: XfbinFile, chunk: XfbinChunk): XfbinAnimation? =
     val others = b.u16(p + 14)
     val parents = b.int(p + 16)
     p += 20
-    repeat(clumps) { p += 8 + 4 * (b.u16(p + 4) + b.u16(p + 6)) }
+    val names = ArrayList<List<String?>>()
+    repeat(clumps) {
+        val count = b.u16(p + 4)
+        names.add(List(count) { i -> file.resolveMap(chunk, b.u32(p + 8 + 4 * i))?.let { file.mapName(it) } })
+        p += 8 + 4 * (count + b.u16(p + 6))
+    }
     p += 4 * others + 8 * parents
+    val tracks = HashMap<String, Track>()
     val sizes = mapOf(5 to 12, 6 to 16, 8 to 12, 10 to 20, 11 to 4, 12 to 8, 15 to 2, 16 to 6, 17 to 8, 20 to 3, 21 to 12, 22 to 4, 24 to 4)
     var bones = 0
     var ok = step == 100
     var n = 0
     while (ok && n++ < entries) {
-        if (b.u16(p + 4) == 1) bones++
+        var track: Track? = null
+        if (b.u16(p + 4) == 1) {
+            bones++
+            val name = names.getOrNull(b.u16(p))?.getOrNull(b.u16(p + 2))
+            if (name != null) track = tracks.getOrPut(name) { Track() }
+        }
         val curves = b.u16(p + 6)
         val head = p + 8
         p = head + 8 * curves
         for (i in 0 until curves) {
             val size = sizes[b.u16(head + 8 * i + 2)]
             if (size == null) { ok = false; break }
-            p += (size * b.u16(head + 8 * i + 4) + 3) and 3.inv()
+            val format = b.u16(head + 8 * i + 2)
+            val count = b.u16(head + 8 * i + 4)
+            val channel = b.u16(head + 8 * i)
+            if (track != null && channel < 3 && p + size * count <= chunk.dataEnd) readKeys(b, p, format, count)?.let { track.keys[channel] = it }
+            p += (size * count + 3) and 3.inv()
         }
         if (p > chunk.dataEnd) ok = false
     }
-    if (ok) XfbinAnimation(chunk.name, frames / 30f, frames, bones) else null
+    if (ok) XfbinAnimation(chunk.name, frames / 30f, frames, bones, tracks) else null
 } catch (e: RuntimeException) {
     null
+}
+
+/** Format kurva: 5/8 = 3 float per frame, 6 = waktu + 3 float, 10 = waktu + quat, 16 = skala short, 17 = quat short. */
+private fun readKeys(b: Bin, start: Int, format: Int, count: Int): MutableList<Pair<Float, FloatArray>>? {
+    fun f(o: Int) = java.lang.Float.intBitsToFloat(b.int(o))
+    fun s(o: Int) = b.u16(o).toShort().toFloat()
+    val out = ArrayList<Pair<Float, FloatArray>>(count)
+    for (i in 0 until count) {
+        when (format) {
+            5, 8 -> out.add(i.toFloat() to FloatArray(3) { f(start + 12 * i + 4 * it) })
+            6 -> { val o = start + 16 * i; val t = b.int(o); if (t >= 0) out.add(t / 100f to FloatArray(3) { f(o + 4 + 4 * it) }) }
+            10 -> { val o = start + 20 * i; val t = b.int(o); if (t >= 0) out.add(t / 100f to FloatArray(4) { f(o + 4 + 4 * it) }) }
+            16 -> out.add(i.toFloat() to FloatArray(3) { s(start + 6 * i + 2 * it) / 4096f })
+            17 -> out.add(i.toFloat() to FloatArray(4) { s(start + 8 * i + 2 * it) / 16384f })
+            else -> return null
+        }
+    }
+    return out
 }
