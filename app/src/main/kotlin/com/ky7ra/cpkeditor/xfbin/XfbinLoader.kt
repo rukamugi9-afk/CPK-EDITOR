@@ -394,14 +394,14 @@ private fun readAnimation(file: XfbinFile, chunk: XfbinChunk): XfbinAnimation? =
 
 /** Format kurva: 5/8 = 3 float per frame, 6 = waktu + 3 float, 10 = waktu + quat, 16 = skala short, 17 = quat short. */
 private fun readKeys(b: Bin, start: Int, format: Int, count: Int): MutableList<Pair<Float, FloatArray>>? {
-    fun f(o: Int) = java.lang.Float.intBitsToFloat(b.int(o))
+    fun f(o: Int) = java.lang.Float.intBitsToFloat(b.u32(o).toInt())
     fun s(o: Int) = b.u16(o).toShort().toFloat()
     val out = ArrayList<Pair<Float, FloatArray>>(count)
     for (i in 0 until count) {
         when (format) {
             5, 8 -> out.add(i.toFloat() to FloatArray(3) { f(start + 12 * i + 4 * it) })
-            6 -> { val o = start + 16 * i; val t = b.int(o); if (t >= 0) out.add(t / 100f to FloatArray(3) { f(o + 4 + 4 * it) }) }
-            10 -> { val o = start + 20 * i; val t = b.int(o); if (t >= 0) out.add(t / 100f to FloatArray(4) { f(o + 4 + 4 * it) }) }
+            6 -> { val o = start + 16 * i; val t = b.u32(o).toInt(); if (t >= 0) out.add(t / 100f to FloatArray(3) { f(o + 4 + 4 * it) }) }
+            10 -> { val o = start + 20 * i; val t = b.u32(o).toInt(); if (t >= 0) out.add(t / 100f to FloatArray(4) { f(o + 4 + 4 * it) }) }
             16 -> out.add(i.toFloat() to FloatArray(3) { s(start + 6 * i + 2 * it) / 4096f })
             17 -> out.add(i.toFloat() to FloatArray(4) { s(start + 8 * i + 2 * it) / 16384f })
             else -> return null
