@@ -162,7 +162,7 @@ fun EditorScreen(
     val hasSelection = state.selected.isNotEmpty()
     val single = state.selected.size == 1
     // 3D preview is offered for exactly one selected .xfbin and for nothing else
-    val previewable = single && state.selected.first().endsWith(".xfbin", ignoreCase = true)
+    val previewable = single && state.selected.first().let { it.endsWith(".xfbin", true) || it.endsWith(".glb", true) }
 
     val toggleFolder: (BrowseFolder) -> Unit = { f ->
         val all = f.filePaths.isNotEmpty() && state.selected.containsAll(f.filePaths)
