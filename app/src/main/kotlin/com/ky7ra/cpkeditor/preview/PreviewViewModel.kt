@@ -79,7 +79,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                     progress = { stage, fraction -> progress(stage, fraction) },
                     isCancelled = { !isActive },
                 )
-                XfbinLoader.load(bytes, name, options)
+                if (path.endsWith(".glb", ignoreCase = true)) com.ky7ra.cpkeditor.xfbin.GlbLoader.load(bytes, name)
+                else XfbinLoader.load(bytes, name, options)
             } catch (e: LoadCancelled) {
                 return@launch
             } catch (e: kotlinx.coroutines.CancellationException) {
